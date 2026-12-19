@@ -1,0 +1,21 @@
+{
+  "schema_version": "oar.dev/v1alpha1",
+  "outcome_id": "out_github_merge_123",
+  "source": {
+    "type": "github-api",
+    "reference": "https://api.github.com/repos/acme/payments/pulls/123"
+  },
+  "dispatch_id": "dsp_github_merge_123",
+  "observed_at": "2025-01-01T00:11:00Z",
+  "status": "succeeded",
+  "resource": {
+    "owner": "acme",
+    "repository": "payments",
+    "pull_number": 123
+  },
+  "details": {
+    "merged": true,
+    "merge_commit_sha": "0123456789abcdef0123456789abcdef01234567"
+  }
+}
+
