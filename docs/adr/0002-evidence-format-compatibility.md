@@ -23,3 +23,7 @@ Provetrail 已定义可移植、第三方可验证的 Agent 执行来源记录�
 - unsigned preview 不能作为合规证明。
 - 稳定证据格式可能与 v1alpha1 JSON 不兼容，因此必须保持明确版本号。
 
+后续 [ADR 0003](0003-in-toto-dsse-attestations.md) 完成了该兼容性选择：
+使用 in-toto Statement v1 作为声明结构、DSSE 作为签名封装，并将 OAR
+Evidence 作为版本化 predicate。
+

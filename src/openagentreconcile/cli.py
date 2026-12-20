@@ -4,10 +4,17 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from pathlib import Path
 from typing import Any, Sequence
 
+from .attestation import (
+    AttestationError,
+    generate_key_pair,
+    sign_evidence,
+    verify_envelope,
+)
 from .model import Approval, Dispatch, Outcome, ValidationError
 from .reconcile import reconcile
 
@@ -21,46 +28,146 @@ def _load_json(path: str) -> Any:
         raise ValidationError(f"cannot read JSON from {path!r}: {exc}") from exc
 
 
+def _load_bytes(path: str, description: str) -> bytes:
+    try:
+        return Path(path).read_bytes()
+    except OSError as exc:
+        raise ValidationError(f"cannot read {description} from {path!r}: {exc}") from exc
+
+
+def _render_json(value: Any) -> str:
+    return json.dumps(value, indent=2, sort_keys=True, ensure_ascii=False) + "\n"
+
+
+def _write_output(path: str | None, value: Any) -> None:
+    rendered = _render_json(value)
+    if path:
+        try:
+            Path(path).write_text(rendered, encoding="utf-8")
+        except OSError as exc:
+            raise ValidationError(f"cannot write output to {path!r}: {exc}") from exc
+    else:
+        print(rendered, end="")
+
+
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="oar",
         description="Reconcile approved AI agent actions with dispatch and outcome facts.",
     )
     subparsers = parser.add_subparsers(dest="command", required=True)
-    command = subparsers.add_parser("reconcile", help="reconcile three normalized facts")
-    command.add_argument("--approval", required=True, help="approval JSON file")
-    command.add_argument("--dispatch", required=True, help="dispatch JSON file")
-    command.add_argument(
+
+    reconcile_command = subparsers.add_parser(
+        "reconcile", help="reconcile three normalized facts"
+    )
+    reconcile_command.add_argument("--approval", required=True, help="approval JSON file")
+    reconcile_command.add_argument("--dispatch", required=True, help="dispatch JSON file")
+    reconcile_command.add_argument(
         "--outcome",
         help="resource-owner outcome JSON file; omit to report insufficient evidence",
     )
-    command.add_argument("-o", "--output", help="write evidence JSON to this file")
+    reconcile_command.add_argument(
+        "--signing-key",
+        help="Ed25519 private PEM key; emits an in-toto DSSE envelope",
+    )
+    reconcile_command.add_argument("-o", "--output", help="write evidence JSON here")
+
+    keygen_command = subparsers.add_parser(
+        "keygen", help="generate an Ed25519 evidence-signing key pair"
+    )
+    keygen_command.add_argument("--private-key", required=True, help="private PEM output")
+    keygen_command.add_argument("--public-key", required=True, help="public PEM output")
+
+    verify_command = subparsers.add_parser(
+        "verify", help="verify an in-toto DSSE evidence envelope"
+    )
+    verify_command.add_argument("--evidence", required=True, help="signed evidence JSON")
+    verify_command.add_argument("--public-key", required=True, help="Ed25519 public PEM key")
+    verify_command.add_argument("-o", "--output", help="write verification result here")
     return parser
+
+
+def _reconcile_command(args: argparse.Namespace) -> int:
+    approval = Approval.from_dict(_load_json(args.approval))
+    dispatch = Dispatch.from_dict(_load_json(args.dispatch))
+    outcome = Outcome.from_dict(_load_json(args.outcome)) if args.outcome else None
+    evidence = reconcile(approval, dispatch, outcome)
+    document: Any = evidence.to_dict()
+    if args.signing_key:
+        private_key = _load_bytes(args.signing_key, "signing key")
+        document = sign_evidence(evidence, private_key)
+    _write_output(args.output, document)
+    return 0 if evidence.verdict == "verified" else 1
+
+
+def _write_new_file(path: str, content: bytes, mode: int) -> None:
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL
+    try:
+        descriptor = os.open(path, flags, mode)
+    except FileExistsError as exc:
+        raise ValidationError(f"refusing to overwrite existing key file {path!r}") from exc
+    except OSError as exc:
+        raise ValidationError(f"cannot create key file {path!r}: {exc}") from exc
+    try:
+        with os.fdopen(descriptor, "wb") as stream:
+            stream.write(content)
+    except Exception:
+        try:
+            Path(path).unlink(missing_ok=True)
+        except OSError:
+            pass
+        raise
+
+
+def _keygen_command(args: argparse.Namespace) -> int:
+    private_path = Path(args.private_key)
+    public_path = Path(args.public_key)
+    if private_path == public_path:
+        raise ValidationError("private and public key paths must be different")
+    if private_path.exists() or public_path.exists():
+        existing = private_path if private_path.exists() else public_path
+        raise ValidationError(f"refusing to overwrite existing key file {str(existing)!r}")
+
+    private_pem, public_pem = generate_key_pair()
+    _write_new_file(str(private_path), private_pem, 0o600)
+    try:
+        _write_new_file(str(public_path), public_pem, 0o644)
+    except Exception:
+        try:
+            private_path.unlink(missing_ok=True)
+        except OSError:
+            pass
+        raise
+    print(f"generated Ed25519 key pair: {private_path} {public_path}")
+    return 0
+
+
+def _verify_command(args: argparse.Namespace) -> int:
+    envelope = _load_json(args.evidence)
+    public_key = _load_bytes(args.public_key, "verification key")
+    try:
+        result = verify_envelope(envelope, public_key)
+    except AttestationError as exc:
+        print(f"verification failed: {exc}", file=sys.stderr)
+        return 1
+    _write_output(args.output, result.to_dict())
+    return 0
 
 
 def main(argv: Sequence[str] | None = None) -> int:
     args = _parser().parse_args(argv)
     try:
-        approval = Approval.from_dict(_load_json(args.approval))
-        dispatch = Dispatch.from_dict(_load_json(args.dispatch))
-        outcome = Outcome.from_dict(_load_json(args.outcome)) if args.outcome else None
-        evidence = reconcile(approval, dispatch, outcome)
-    except ValidationError as exc:
+        if args.command == "reconcile":
+            return _reconcile_command(args)
+        if args.command == "keygen":
+            return _keygen_command(args)
+        if args.command == "verify":
+            return _verify_command(args)
+        raise AssertionError(f"unsupported command: {args.command}")
+    except (ValidationError, AttestationError) as exc:
         print(f"input error: {exc}", file=sys.stderr)
         return 2
-
-    rendered = json.dumps(evidence.to_dict(), indent=2, sort_keys=True, ensure_ascii=False)
-    if args.output:
-        try:
-            Path(args.output).write_text(rendered + "\n", encoding="utf-8")
-        except OSError as exc:
-            print(f"output error: {exc}", file=sys.stderr)
-            return 2
-    else:
-        print(rendered)
-    return 0 if evidence.verdict == "verified" else 1
 
 
 if __name__ == "__main__":
     raise SystemExit(main())
-

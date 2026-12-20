@@ -12,8 +12,8 @@ action that was approved matches what was dispatched and what actually happened.
 <p>
   <img alt="Project status: alpha" src="https://img.shields.io/badge/status-alpha-f59e0b">
   <img alt="Python 3.11 or newer" src="https://img.shields.io/badge/python-3.11%2B-3776AB?logo=python&logoColor=white">
-  <img alt="Zero runtime dependencies" src="https://img.shields.io/badge/runtime_dependencies-0-2ea44f">
-  <img alt="Evidence format: unsigned preview" src="https://img.shields.io/badge/evidence-unsigned--preview-7c3aed">
+  <img alt="Cryptography: Ed25519" src="https://img.shields.io/badge/crypto-Ed25519-2ea44f">
+  <img alt="Evidence format: in-toto DSSE" src="https://img.shields.io/badge/evidence-in--toto%20DSSE-7c3aed">
 </p>
 
 [Why](#why-openagentreconcile) ·
@@ -26,9 +26,9 @@ action that was approved matches what was dispatched and what actually happened.
 </div>
 
 > [!IMPORTANT]
-> OpenAgentReconcile is an early alpha. Evidence is currently marked
-> `unsigned-preview`: it is a deterministic reconciliation record, not yet a
-> tamper-proof attestation.
+> OpenAgentReconcile is an early alpha. Plain `oar reconcile` output is marked
+> `unsigned-preview`. Use an Ed25519 signing key to produce an in-toto DSSE
+> attestation, and distribute the trusted public key through a separate channel.
 
 ## Why OpenAgentReconcile?
 
@@ -81,7 +81,7 @@ actual: 124
 ### Requirements
 
 - Python 3.11 or newer
-- No runtime dependencies
+- `cryptography` (installed automatically)
 
 ### Install from source
 
@@ -154,6 +154,43 @@ oar reconcile \
 The result is `insufficient_evidence`, not `verified`. A tool response or
 runtime trace alone does not prove the external side effect.
 
+### Sign and independently verify evidence
+
+Generate a local Ed25519 key pair. Existing key files are never overwritten:
+
+```sh
+oar keygen --private-key oar-signing.pem --public-key oar-signing.pub.pem
+```
+
+The private key is unencrypted and created with mode `0600`; treat this command
+as a local/MVP workflow, keep the key out of version control, and distribute
+only the public key. Production deployments should use a dedicated secret or
+KMS integration when one becomes available.
+
+Create a signed in-toto DSSE envelope:
+
+```sh
+oar reconcile \
+  --approval examples/github/approval.json \
+  --dispatch examples/github/dispatch.json \
+  --outcome examples/github/outcome.json \
+  --signing-key oar-signing.pem \
+  --output evidence.dsse.json
+```
+
+Verify it offline with the trusted public key:
+
+```sh
+oar verify \
+  --evidence evidence.dsse.json \
+  --public-key oar-signing.pub.pem
+```
+
+The verifier checks the DSSE signature, in-toto Statement type, OAR predicate,
+key ID, and the SHA-256 binding between the statement subject and Evidence. It
+also reruns deterministic reconciliation and rejects a signed but inconsistent
+Verdict or check list. Signed payload bytes use RFC 8785 JCS canonicalization.
+
 ## Capabilities
 
 | Capability | Status |
@@ -163,13 +200,15 @@ runtime trace alone does not prove the external side effect.
 | GitHub `merge_pull_request` profile | Available |
 | Resource-owner source and event-order validation | Available |
 | JSON CLI input and evidence output | Available |
+| Published JSON Schemas | Available |
+| in-toto DSSE Evidence with Ed25519 | Available |
+| Offline signature verifier | Available |
 | OpenAI Agents SDK adapter | Planned |
 | Google ADK adapter | Planned |
 | Microsoft Agent Framework adapter | Planned |
 | MCP dispatch adapter | Planned |
 | Live GitHub outcome adapter | Planned |
 | Stateful replay protection | Planned |
-| Signed Provetrail/in-toto-compatible evidence | Researching |
 
 ## Verdicts and exit codes
 
@@ -183,14 +222,21 @@ runtime trace alone does not prove the external side effect.
 | `insufficient_evidence` | Outcome is missing or cannot prove the side effect | 1 |
 | Input error | JSON or schema validation failed | 2 |
 
+These exit codes apply to `oar reconcile`. `oar verify` returns `0` when the
+signature, structure, digest, and deterministic replay are valid—even when the
+signed Verdict is non-`verified`; it returns `1` for an integrity failure and
+`2` for an unreadable input or key.
+
 ## Architecture
 
-The current implementation has three intentionally small layers:
+The current implementation has four intentionally small layers:
 
 - **Core models** parse and validate normalized facts.
 - **Semantic reconciler** performs deterministic checks without network,
   database, or system-clock access.
 - **CLI** loads JSON inputs and emits a complete evidence document.
+- **Attestation layer** wraps Evidence in an in-toto Statement and DSSE envelope
+  without changing reconciliation semantics.
 
 Vendor-specific data belongs in adapters. GitHub-specific outcome rules stay in
 the GitHub profile instead of leaking into the generic data model.
@@ -200,8 +246,9 @@ acceptance criteria.
 
 ## Security and trust model
 
-OpenAgentReconcile currently verifies **semantic consistency**, not
-cryptographic provenance.
+OpenAgentReconcile verifies **semantic consistency** and can cryptographically
+seal the resulting Evidence. These are separate guarantees: a valid signature
+does not make an untrusted input source truthful.
 
 ### What it can detect
 
@@ -214,14 +261,17 @@ cryptographic provenance.
 
 ### What it does not yet prove
 
-- that an `unsigned-preview` evidence file was not replaced after generation;
 - that an adapter did not falsify its source record before normalization;
 - that three compromised source systems did not coordinate consistent false data;
 - that GitHub or another resource owner was not itself compromised.
 
-The project will not invent a new signature or Merkle-log protocol. Signed
-evidence will be added only after the
-[Provetrail/in-toto compatibility decision](docs/adr/0002-evidence-format-compatibility.md).
+Unsigned output can still be replaced after generation. Signed DSSE output
+detects modification, but only when the verifier already trusts the supplied
+public key.
+
+The project does not invent a signature or Merkle-log protocol. See the
+[in-toto/DSSE decision](docs/adr/0003-in-toto-dsse-attestations.md) for the exact
+format and trust boundary.
 
 ## Roadmap
 
@@ -230,18 +280,20 @@ evidence will be added only after the
 - [x] Implement GitHub PR merge reconciliation
 - [x] Add deterministic CLI output and exit codes
 - [x] Cover success, mismatch, expiration, missing outcome, and failed execution
+- [x] Publish v1alpha1 JSON Schemas
+- [x] Add in-toto DSSE signing and offline Ed25519 verification
 - [ ] Publish an adapter contract and SDK
 - [ ] Add an MCP Dispatch adapter
 - [ ] Add a live GitHub Outcome adapter
 - [ ] Add source-record digests and secret filtering
-- [ ] Select a Provetrail/in-toto evidence profile
 - [ ] Add stateful approval consumption and replay detection
 
 ## Development
 
-Run the complete test suite:
+Install development dependencies and run the complete test suite:
 
 ```sh
+python -m pip install -e '.[dev]'
 PYTHONPATH=src python3 -m unittest discover -s tests -v
 ```
 
@@ -254,13 +306,15 @@ PYTHONPATH=src python3 -m openagentreconcile reconcile \
   --outcome examples/github/outcome.json
 ```
 
-The core package has no third-party runtime dependencies, so tests run offline.
+After dependencies are installed, the test suite runs without network access.
 
 ## Documentation
 
 - [Project requirements](docs/requirements.md)
 - [ADR 0001: Cross-system reconciliation scope](docs/adr/0001-cross-system-reconciliation-scope.md)
 - [ADR 0002: Evidence format compatibility](docs/adr/0002-evidence-format-compatibility.md)
+- [ADR 0003: in-toto DSSE attestations](docs/adr/0003-in-toto-dsse-attestations.md)
+- [Published JSON Schemas](schemas/README.md)
 - [Logo and brand assets](assets/brand/README.md)
 
 ## Contributing

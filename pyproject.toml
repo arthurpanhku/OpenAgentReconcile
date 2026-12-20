@@ -11,7 +11,15 @@ requires-python = ">=3.11"
 authors = [
   { name = "OpenAgentReconcile contributors" },
 ]
-dependencies = []
+dependencies = [
+  "cryptography>=43,<51",
+  "rfc8785>=0.1.4,<1",
+]
+
+[project.optional-dependencies]
+dev = [
+  "jsonschema>=4.23,<5",
+]
 
 [project.scripts]
 oar = "openagentreconcile.cli:main"
@@ -21,4 +29,8 @@ package-dir = { "" = "src" }
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.data-files]
+"share/openagentreconcile/schemas" = ["schemas/README.md"]
+"share/openagentreconcile/schemas/v1alpha1" = ["schemas/v1alpha1/*.json"]
 

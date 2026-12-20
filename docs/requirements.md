@@ -1,6 +1,6 @@
 # OpenAgentReconcile 项目需求
 
-> 状态：Draft v0.2  
+> 状态：Draft v0.3
 > 目标版本：MVP  
 > 文档用途：定义修订后的产品边界与验收标准
 
@@ -44,7 +44,7 @@ Approval System       Agent Runtime        Resource Owner
 | 审批职责 | 导入外部 Approval；本地审批 CLI 仅用于演示 |
 | 不一致处理 | Adapter 可阻断或审计；核心库只输出确定性 Verdict |
 | 外部确认 | 主动查询或导入 GitHub 资源状态，而非只信任工具返回值 |
-| 证据策略 | 评估 Provetrail/in-toto 兼容性，不自创密码学协议 |
+| 证据策略 | in-toto Statement v1 + DSSE + Ed25519；保留 unsigned preview |
 | 明确延期 | 多租户服务、远程透明日志、组织 RBAC、通用 Gateway |
 
 ## 3. 竞争边界
@@ -56,7 +56,7 @@ OpenAI Agents SDK、Google ADK、Microsoft Agent Framework 等运行时已经支
 - 不与 Agent Runtime 竞争审批暂停和恢复机制；
 - 不与策略引擎竞争 allow/deny 决策；
 - 不与 MCP 平台竞争托管、身份、沙箱和网关；
-- 不在完成兼容性评估前发布新的密码学证据标准。
+- 不自行设计新的签名算法、签名封装或 JSON 规范化协议。
 
 项目的差异点是把不同系统各自持有的事实关联起来，并对资源、操作、参数、时间和最终状态执行可解释的语义对账。
 
@@ -72,6 +72,7 @@ OpenAI Agents SDK、Google ADK、Microsoft Agent Framework 等运行时已经支
 - 提供无网络、无数据库依赖的离线重新对账命令。
 - 提供 MCP/JSON 参考输入 Adapter，而非完整 MCP Gateway。
 - 为证据格式与 Provetrail/in-toto 的关系形成 ADR。
+- 发布 JSON Schema，并提供可离线验证的签名 Evidence。
 
 ### 4.2 MVP 非目标
 
@@ -239,6 +240,9 @@ GitHub 合并成功的 Outcome 必须包含 `merged: true` 和非空 `merge_comm
 - **FR-EVD-002**：Evidence 必须明确标记当前证据是否经过密码学封装。
 - **FR-EVD-003**：未签名预览格式不得被描述为防篡改证明。
 - **FR-EVD-004**：Evidence 格式必须预留标准兼容层，不绑定具体 Runtime。
+- **FR-EVD-005**：签名 Evidence 必须使用 in-toto Statement v1 与 DSSE 封装。
+- **FR-EVD-006**：签名实现必须使用 Ed25519 成熟库，并提供独立离线验证命令。
+- **FR-EVD-007**：验证器必须验证签名、key ID、predicate type 与 Evidence 摘要绑定，并重新执行确定性对账。
 
 ## 10. GitHub MVP 场景
 
@@ -282,7 +286,7 @@ Approval 和 Dispatch 匹配，但 GitHub Outcome 明确表示未合并。系统
 ### 11.3 可运维性
 
 - **NFR-OPS-001**：MVP 必须能在无云账户和无外部数据库的环境中运行模拟演示。
-- **NFR-OPS-002**：第一个纵向切片不得依赖第三方运行时包。
+- **NFR-OPS-002**：语义 Reconciler 不得依赖网络或数据库；签名兼容层可以依赖成熟密码学包。
 - **NFR-OPS-003**：README 必须提供 15 分钟内可运行的示例。
 
 ## 12. 信任模型
@@ -292,7 +296,7 @@ Approval 和 Dispatch 匹配，但 GitHub Outcome 明确表示未合并。系统
 - Adapter 能访问它所声明来源的真实记录。
 - Approval、Dispatch 和 Outcome 的来源引用可供调查人员追溯。
 - Outcome 来源比 Agent 自报的工具结果更接近资源所有者。
-- 在密码学兼容层完成前，JSON Evidence 只是可重放输入，不是防篡改证明。
+- 未签名 JSON Evidence 只是可重放输入，不是防篡改证明；签名 Evidence 的可信度取决于公钥分发与来源 Adapter。
 
 ### 12.2 必须检测
 
@@ -318,10 +322,11 @@ Approval 和 Dispatch 匹配，但 GitHub Outcome 明确表示未合并。系统
 4. Approval 过期时输出 `expired`。
 5. 缺少 Outcome 时输出 `insufficient_evidence`。
 6. GitHub 明确未合并时输出 `execution_failed`。
-7. 核心单元测试无需网络、数据库和第三方依赖。
-8. Evidence 明确标记为 `unsigned-preview`，直到标准兼容层落地。
-9. ADR 明确记录为何不自创密码学证据格式。
-10. README 能让新用户在 15 分钟内运行成功和不匹配示例。
+7. 核心单元测试无需网络或数据库；签名测试使用声明的密码学依赖。
+8. 未签名 Evidence 明确标记为 `unsigned-preview`。
+9. 签名 Evidence 使用 `in-toto-dsse`，修改 payload 或使用错误公钥时验证失败。
+10. ADR 明确记录为何不自创密码学证据格式以及所选标准。
+11. README 能让新用户在 15 分钟内完成对账、签名和离线验证。
 
 ## 14. 开发阶段
 
@@ -339,9 +344,10 @@ Approval 和 Dispatch 匹配，但 GitHub Outcome 明确表示未合并。系统
 
 ### 阶段 3：标准证据兼容层
 
-- 评估 Provetrail profile、in-toto Statement 和 SCITT 兼容路径。
-- 选择标准后实现签名、测试向量和独立验证。
-- 明确迁移 unsigned-preview 的兼容策略。
+- 发布 Approval、Dispatch、Outcome、Evidence 与 DSSE Envelope JSON Schema。
+- 使用 in-toto Statement v1 + DSSE 封装 Evidence。
+- 提供 Ed25519 密钥生成、签名与离线验证命令。
+- 后续增加 KMS、Sigstore、Provetrail profile 或多签支持。
 
 ### 阶段 4：执法与状态
 
@@ -351,7 +357,7 @@ Approval 和 Dispatch 匹配，但 GitHub Outcome 明确表示未合并。系统
 
 ## 15. 待后续 ADR
 
-- 证据容器采用 Provetrail profile、in-toto Statement 还是组合方式。
+- 是否增加 Provetrail profile、Sigstore 身份或 SCITT 发布层。
 - Adapter 原始记录摘要和来源认证方式。
 - 首个正式 Runtime Adapter 选择 OpenAI Agents SDK、Google ADK 还是原生 MCP。
 - GitHub Outcome 使用 REST、GraphQL 还是 GitHub App 事件。

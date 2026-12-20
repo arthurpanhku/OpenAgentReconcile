@@ -1,0 +1,150 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://openagentreconcile.dev/schemas/v1alpha1/common.schema.json",
+  "$defs": {
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "reference"],
+      "properties": {
+        "type": {"type": "string", "minLength": 1},
+        "reference": {"type": "string", "minLength": 1}
+      }
+    },
+    "action": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["provider", "operation", "resource", "parameters"],
+      "properties": {
+        "provider": {"type": "string", "minLength": 1},
+        "operation": {"type": "string", "minLength": 1},
+        "resource": {"type": "object", "minProperties": 1},
+        "parameters": {"type": "object"}
+      }
+    },
+    "approval": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "approval_id",
+        "source",
+        "decision",
+        "issued_at",
+        "expires_at",
+        "action"
+      ],
+      "properties": {
+        "schema_version": {"const": "oar.dev/v1alpha1"},
+        "approval_id": {"type": "string", "minLength": 1},
+        "source": {"$ref": "#/$defs/source"},
+        "decision": {"enum": ["approved", "denied"]},
+        "issued_at": {"type": "string", "format": "date-time"},
+        "expires_at": {"type": "string", "format": "date-time"},
+        "action": {"$ref": "#/$defs/action"}
+      }
+    },
+    "dispatch": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "dispatch_id",
+        "runtime",
+        "approval_id",
+        "observed_at",
+        "action"
+      ],
+      "properties": {
+        "schema_version": {"const": "oar.dev/v1alpha1"},
+        "dispatch_id": {"type": "string", "minLength": 1},
+        "runtime": {"$ref": "#/$defs/source"},
+        "approval_id": {"type": "string", "minLength": 1},
+        "observed_at": {"type": "string", "format": "date-time"},
+        "action": {"$ref": "#/$defs/action"}
+      }
+    },
+    "outcome": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "outcome_id",
+        "source",
+        "dispatch_id",
+        "observed_at",
+        "status",
+        "resource",
+        "details"
+      ],
+      "properties": {
+        "schema_version": {"const": "oar.dev/v1alpha1"},
+        "outcome_id": {"type": "string", "minLength": 1},
+        "source": {"$ref": "#/$defs/source"},
+        "dispatch_id": {"type": "string", "minLength": 1},
+        "observed_at": {"type": "string", "format": "date-time"},
+        "status": {"enum": ["succeeded", "failed"]},
+        "resource": {"type": "object", "minProperties": 1},
+        "details": {"type": "object"}
+      }
+    },
+    "check": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "status", "message"],
+      "properties": {
+        "name": {"type": "string", "minLength": 1},
+        "status": {"enum": ["pass", "fail", "unknown"]},
+        "message": {"type": "string", "minLength": 1},
+        "path": {"type": "string", "minLength": 1},
+        "expected": {},
+        "actual": {}
+      },
+      "dependentRequired": {
+        "path": ["expected", "actual"]
+      }
+    },
+    "evidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "evidence_format",
+        "generated_at",
+        "approval",
+        "dispatch",
+        "outcome",
+        "checks",
+        "verdict"
+      ],
+      "properties": {
+        "schema_version": {"const": "oar.dev/evidence/v1alpha1"},
+        "evidence_format": {"enum": ["unsigned-preview", "in-toto-dsse"]},
+        "generated_at": {"type": "string", "format": "date-time"},
+        "approval": {"$ref": "#/$defs/approval"},
+        "dispatch": {"$ref": "#/$defs/dispatch"},
+        "outcome": {
+          "oneOf": [
+            {"$ref": "#/$defs/outcome"},
+            {"type": "null"}
+          ]
+        },
+        "checks": {
+          "type": "array",
+          "minItems": 1,
+          "items": {"$ref": "#/$defs/check"}
+        },
+        "verdict": {
+          "enum": [
+            "verified",
+            "mismatch",
+            "expired",
+            "unapproved",
+            "execution_failed",
+            "insufficient_evidence"
+          ]
+        }
+      }
+    }
+  }
+}
