@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-labelledby="title desc">
+  <title id="title">OpenAgentReconcile logo</title>
+  <desc id="desc">Three indigo paths converge around a teal verification mark with an amber evidence anchor.</desc>
+  <path fill="#312E81" d="M128 18 222 72l-30 31-64-37-64 37-30-31z"/>
+  <path fill="#312E81" d="M30 91h42v72l48 28v47l-76-44a28 28 0 0 1-14-24z"/>
+  <path fill="#312E81" d="M226 91h-42v72l-48 28v47l76-44a28 28 0 0 0 14-24z"/>
+  <path fill="none" stroke="#14B8A6" stroke-linecap="square" stroke-linejoin="miter" stroke-width="28" d="m78 125 42 42 66-70"/>
+  <path fill="#F59E0B" d="m128 184 9 9-9 9-9-9z"/>
+</svg>
