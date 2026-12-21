@@ -22,9 +22,11 @@ SCHEMA_SET = "v1alpha1"
 SCHEMA_NAMES: tuple[str, ...] = (
     "approval.schema.json",
     "attestation-envelope.schema.json",
+    "audit-report.schema.json",
     "common.schema.json",
     "dispatch.schema.json",
     "evidence.schema.json",
+    "observed-change.schema.json",
     "outcome.schema.json",
 )
 
