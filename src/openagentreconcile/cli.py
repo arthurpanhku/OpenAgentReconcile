@@ -83,6 +83,14 @@ def _parser() -> argparse.ArgumentParser:
     )
     verify_command.add_argument("--evidence", required=True, help="signed evidence JSON")
     verify_command.add_argument("--public-key", required=True, help="Ed25519 public PEM key")
+    verify_command.add_argument(
+        "--require-replay",
+        action="store_true",
+        help=(
+            "fail unless reconciliation is replayed; evidence recording another "
+            "reconciler version is otherwise reported as skipped"
+        ),
+    )
     verify_command.add_argument("-o", "--output", help="write verification result here")
     return parser
 
@@ -146,10 +154,19 @@ def _verify_command(args: argparse.Namespace) -> int:
     envelope = _load_json(args.evidence)
     public_key = _load_bytes(args.public_key, "verification key")
     try:
-        result = verify_envelope(envelope, public_key)
+        result = verify_envelope(
+            envelope, public_key, require_replay=args.require_replay
+        )
     except AttestationError as exc:
         print(f"verification failed: {exc}", file=sys.stderr)
         return 1
+    if not result.replayed:
+        print(
+            f"warning: reconciliation was not replayed ({result.replay_status}); "
+            "the signature and evidence digest are valid, but this build did not "
+            "reproduce the signed verdict",
+            file=sys.stderr,
+        )
     _write_output(args.output, result.to_dict())
     return 0
 

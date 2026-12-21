@@ -19,6 +19,8 @@ import rfc8785
 
 from .model import (
     EVIDENCE_SCHEMA_VERSION,
+    LEGACY_RECONCILER_VERSION,
+    RECONCILER_VERSION,
     Approval,
     Dispatch,
     Evidence,
@@ -35,6 +37,12 @@ RECONCILIATION_PREDICATE_TYPE = (
 )
 SIGNED_EVIDENCE_FORMAT = "in-toto-dsse"
 
+#: Replay was performed and the signed semantics matched this build.
+REPLAY_VERIFIED = "verified"
+#: Replay was not performed: the evidence records different reconciliation
+#: semantics than this build implements, so a difference would prove nothing.
+REPLAY_SKIPPED_VERSION_MISMATCH = "skipped-version-mismatch"
+
 
 class AttestationError(ValueError):
     """Raised when an attestation cannot be created or verified."""
@@ -45,14 +53,23 @@ class VerificationResult:
     key_id: str
     evidence_digest: str
     verdict: str
+    reconciler_version: str | None
+    replay_status: str
 
-    def to_dict(self) -> dict[str, str]:
+    @property
+    def replayed(self) -> bool:
+        return self.replay_status == REPLAY_VERIFIED
+
+    def to_dict(self) -> dict[str, Any]:
         return {
             "signature_status": "verified",
             "key_id": self.key_id,
             "evidence_digest": self.evidence_digest,
             "predicate_type": RECONCILIATION_PREDICATE_TYPE,
             "verdict": self.verdict,
+            "reconciler_version": self.reconciler_version,
+            "verifier_reconciler_version": RECONCILER_VERSION,
+            "replay_status": self.replay_status,
         }
 
 
@@ -183,7 +200,7 @@ def _decode_base64(value: Any, path: str) -> bytes:
         raise AttestationError(f"{path} is not valid base64") from exc
 
 
-def _validate_statement(statement: Any) -> tuple[Mapping[str, Any], str]:
+def _validate_statement(statement: Any) -> tuple[Mapping[str, Any], str, str]:
     if not isinstance(statement, Mapping):
         raise AttestationError("DSSE payload must be an in-toto Statement object")
     if statement.get("_type") != IN_TOTO_STATEMENT_TYPE:
@@ -216,12 +233,68 @@ def _validate_statement(statement: Any) -> tuple[Mapping[str, Any], str]:
     expected_digest = hashlib.sha256(canonical_json(predicate)).hexdigest()
     if digest.get("sha256") != expected_digest:
         raise AttestationError("statement subject digest does not match the evidence")
-    _verify_reconciliation(predicate)
-    return predicate, expected_digest
+    replay_status = _verify_reconciliation(predicate)
+    return predicate, expected_digest, replay_status
 
 
-def _verify_reconciliation(predicate: Mapping[str, Any]) -> None:
-    """Replay reconciliation and require an exact signed result."""
+def _semantic_core(evidence: Mapping[str, Any]) -> dict[str, Any]:
+    """Project evidence onto the fields the attestation actually asserts.
+
+    Replay comparison deliberately excludes each check's human-readable
+    ``message``. A message carries no assertion, and the DSSE signature plus
+    the subject digest already cover it byte for byte, so excluding it costs
+    no integrity. Including it would instead make every previously signed
+    envelope unverifiable the moment a release rewords one sentence.
+
+    Check order is preserved, because it reflects the order in which the
+    reconciler evaluated them.
+    """
+
+    checks = evidence.get("checks")
+    if not isinstance(checks, list) or not checks:
+        raise AttestationError("evidence checks must be a non-empty array")
+
+    projected: list[dict[str, Any]] = []
+    for index, check in enumerate(checks):
+        if not isinstance(check, Mapping):
+            raise AttestationError(f"evidence check {index} must be an object")
+        item: dict[str, Any] = {
+            "name": check.get("name"),
+            "status": check.get("status"),
+        }
+        if "path" in check:
+            item["path"] = check.get("path")
+            item["expected"] = check.get("expected")
+            item["actual"] = check.get("actual")
+        projected.append(item)
+
+    return {
+        "verdict": evidence.get("verdict"),
+        "generated_at": evidence.get("generated_at"),
+        "checks": projected,
+    }
+
+
+def _recorded_reconciler_version(predicate: Mapping[str, Any]) -> str:
+    recorded = predicate.get("reconciler_version", LEGACY_RECONCILER_VERSION)
+    if not isinstance(recorded, str) or not recorded:
+        raise AttestationError("predicate reconciler_version must be a non-empty string")
+    return recorded
+
+
+def _verify_reconciliation(predicate: Mapping[str, Any]) -> str:
+    """Replay reconciliation when this build implements the signed semantics.
+
+    Returns the replay status. Evidence produced by a different reconciler
+    version is reported as skipped rather than rejected: this build cannot
+    reproduce semantics it does not implement, so a difference would say
+    nothing about the evidence's integrity, which the signature already
+    establishes.
+    """
+
+    recorded_version = _recorded_reconciler_version(predicate)
+    if recorded_version != RECONCILER_VERSION:
+        return REPLAY_SKIPPED_VERSION_MISMATCH
 
     try:
         approval = Approval.from_dict(predicate.get("approval"))
@@ -231,18 +304,28 @@ def _verify_reconciliation(predicate: Mapping[str, Any]) -> None:
         expected = reconcile(approval, dispatch, outcome).to_dict()
     except ValidationError as exc:
         raise AttestationError(f"signed evidence contains invalid input: {exc}") from exc
-    expected["evidence_format"] = SIGNED_EVIDENCE_FORMAT
-    if canonical_json(expected) != canonical_json(predicate):
+
+    if canonical_json(_semantic_core(expected)) != canonical_json(
+        _semantic_core(predicate)
+    ):
         raise AttestationError(
             "signed evidence does not match deterministic reconciliation"
         )
+    return REPLAY_VERIFIED
 
 
 def verify_envelope(
     envelope: Any,
     public_key_pem: bytes,
+    *,
+    require_replay: bool = False,
 ) -> VerificationResult:
-    """Verify an in-toto DSSE envelope and its evidence binding."""
+    """Verify an in-toto DSSE envelope and its evidence binding.
+
+    With ``require_replay``, evidence this build cannot replay is rejected
+    instead of being reported as skipped. Use it where an auditor must not
+    accept a signature alone.
+    """
 
     if not isinstance(envelope, Mapping):
         raise AttestationError("attestation envelope must be an object")
@@ -276,9 +359,18 @@ def verify_envelope(
         statement = json.loads(payload)
     except (UnicodeDecodeError, json.JSONDecodeError) as exc:
         raise AttestationError("verified DSSE payload is not valid JSON") from exc
-    predicate, evidence_digest = _validate_statement(statement)
+    predicate, evidence_digest, replay_status = _validate_statement(statement)
+    if require_replay and replay_status != REPLAY_VERIFIED:
+        raise AttestationError(
+            "reconciliation replay was required but could not be performed: "
+            f"evidence records reconciler version "
+            f"{_recorded_reconciler_version(predicate)!r} and this build "
+            f"implements {RECONCILER_VERSION!r}"
+        )
     return VerificationResult(
         key_id=key_id,
         evidence_digest=evidence_digest,
         verdict=str(predicate["verdict"]),
+        reconciler_version=predicate.get("reconciler_version"),
+        replay_status=replay_status,
     )

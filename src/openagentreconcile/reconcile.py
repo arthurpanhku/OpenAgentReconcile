@@ -6,6 +6,7 @@ from typing import Any
 
 from .model import (
     EVIDENCE_SCHEMA_VERSION,
+    RECONCILER_VERSION,
     Action,
     Approval,
     Check,
@@ -442,6 +443,7 @@ def _evidence(
     return Evidence(
         schema_version=EVIDENCE_SCHEMA_VERSION,
         evidence_format="unsigned-preview",
+        reconciler_version=RECONCILER_VERSION,
         generated_at=generated_at,
         approval=approval,
         dispatch=dispatch,

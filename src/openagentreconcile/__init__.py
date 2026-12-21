@@ -1,6 +1,8 @@
 """OpenAgentReconcile public API."""
 
 from .attestation import (
+    REPLAY_SKIPPED_VERSION_MISMATCH,
+    REPLAY_VERIFIED,
     AttestationError,
     VerificationResult,
     generate_key_pair,
@@ -8,6 +10,7 @@ from .attestation import (
     verify_envelope,
 )
 from .model import (
+    RECONCILER_VERSION,
     Action,
     Approval,
     Check,
@@ -20,6 +23,9 @@ from .model import (
 from .reconcile import reconcile
 
 __all__ = [
+    "RECONCILER_VERSION",
+    "REPLAY_SKIPPED_VERSION_MISMATCH",
+    "REPLAY_VERIFIED",
     "Action",
     "Approval",
     "AttestationError",

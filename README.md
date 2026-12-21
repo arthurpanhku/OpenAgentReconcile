@@ -111,6 +111,7 @@ The command exits with code `0` and emits an evidence document:
 ```json
 {
   "evidence_format": "unsigned-preview",
+  "reconciler_version": "1",
   "checks": [
     {
       "name": "approval_binding",
@@ -194,6 +195,39 @@ key ID, and the SHA-256 binding between the statement subject and Evidence. It
 also reruns deterministic reconciliation and rejects a signed but inconsistent
 Verdict or check list. Signed payload bytes use RFC 8785 JCS canonicalization.
 
+Replay comparison covers the verdict, the check order, and each check's `name`,
+`status`, `path`, `expected`, and `actual`. It deliberately excludes the
+human-readable `message`: a message asserts nothing, and the signature already
+covers it byte for byte, so including it would make every previously signed
+envelope unverifiable as soon as a release rewords one sentence.
+
+Evidence therefore records a `reconciler_version` — the version of the
+reconciliation *semantics*, bumped when what the reconciler asserts changes and
+not when a message is reworded. A verifier replays reconciliation only when that
+version matches its own implementation:
+
+```json
+{
+  "signature_status": "verified",
+  "reconciler_version": "1",
+  "verifier_reconciler_version": "1",
+  "replay_status": "verified",
+  "verdict": "verified"
+}
+```
+
+When the versions differ, the signature and digest are still verified but
+`replay_status` becomes `skipped-version-mismatch` and a warning goes to stderr,
+because a build cannot reproduce semantics it does not implement. Auditors who
+must not accept a signature alone can reject that case:
+
+```sh
+oar verify \
+  --evidence evidence.dsse.json \
+  --public-key oar-signing.pub.pem \
+  --require-replay
+```
+
 ## Capabilities
 
 | Capability | Status |
@@ -206,6 +240,7 @@ Verdict or check list. Signed payload bytes use RFC 8785 JCS canonicalization.
 | Published JSON Schemas | Available |
 | in-toto DSSE Evidence with Ed25519 | Available |
 | Offline signature verifier | Available |
+| Versioned replay semantics for signed evidence | Available |
 | OpenAI Agents SDK adapter | Planned |
 | Google ADK adapter | Planned |
 | Microsoft Agent Framework adapter | Planned |
@@ -321,6 +356,7 @@ wheel. See [`.github/workflows/ci.yml`](.github/workflows/ci.yml).
 - [ADR 0001: Cross-system reconciliation scope](docs/adr/0001-cross-system-reconciliation-scope.md)
 - [ADR 0002: Evidence format compatibility](docs/adr/0002-evidence-format-compatibility.md)
 - [ADR 0003: in-toto DSSE attestations](docs/adr/0003-in-toto-dsse-attestations.md)
+- [ADR 0004: Replay semantics and reconciler versioning](docs/adr/0004-replay-semantics-versioning.md)
 - [Published JSON Schemas](schemas/README.md)
 - [Logo and brand assets](assets/brand/README.md)
 

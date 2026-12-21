@@ -49,7 +49,10 @@ PKCS#8 PEM，公钥采用 SubjectPublicKeyInfo PEM。`oar keygen` 默认以 `060
 - in-toto Statement 和 predicate type；
 - Evidence schema version 与格式标记；
 - subject 名称和 Evidence SHA-256 绑定。
-- 重新执行确定性 Reconciler，并逐字节比较规范化后的 Checks 与 Verdict。
+- 重新执行确定性 Reconciler，并比较规范化后的 Checks 与 Verdict。
+  该条已由 [ADR 0004](0004-replay-semantics-versioning.md) 修订：比较只覆盖
+  语义核心（不含 Check 的 `message`），且仅在证据记录的 `reconciler_version`
+  与当前实现一致时执行。
 
 签名只证明持有该私钥的一方封装了这些字节。它不证明 Approval、Dispatch 或
 Outcome 的来源真实，也不证明签名密钥值得信任。部署方必须通过独立渠道分发
@@ -62,3 +65,6 @@ Outcome 的来源真实，也不证明签名密钥值得信任。部署方必须
 - DSSE payload 保留完整 OAR 检查结果和 Verdict。
 - 未来可以增加 KMS、Sigstore 或多签支持，而无需更改 Reconciler。
 - Provetrail 兼容性仍可作为未来 profile 实现，但不是当前签名格式的前置条件。
+
+后续 [ADR 0004](0004-replay-semantics-versioning.md) 修订了重放比较的范围，
+以使签名证据在 Reconciler 措辞变化时保持可验证。
