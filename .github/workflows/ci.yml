@@ -1,0 +1,108 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: tests (python ${{ matrix.python-version }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+          cache-dependency-path: pyproject.toml
+
+      - name: Install package and development dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e '.[dev]'
+
+      - name: Run test suite
+        run: python -m unittest discover -s tests -v
+
+      - name: Check the installed console script and exit codes
+        run: |
+          oar reconcile \
+            --approval examples/github/approval.json \
+            --dispatch examples/github/dispatch.json \
+            --outcome examples/github/outcome.json > /dev/null
+          echo "verified -> exit 0: ok"
+
+          set +e
+          oar reconcile \
+            --approval examples/github/approval.json \
+            --dispatch examples/github/dispatch-mismatch.json \
+            --outcome examples/github/outcome.json > /dev/null
+          status=$?
+          set -e
+          if [ "$status" -ne 1 ]; then
+            echo "expected exit code 1 for a mismatched dispatch, got $status"
+            exit 1
+          fi
+          echo "mismatch -> exit 1: ok"
+
+  build:
+    name: build distributions
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+
+      - name: Build sdist and wheel
+        run: |
+          python -m pip install --upgrade pip build twine
+          python -m build
+
+      - name: Check distribution metadata
+        run: python -m twine check dist/*
+
+      # The published schemas were once declared through a setuptools
+      # data-files table, which installs them under sys.prefix/share rather
+      # than inside the package: unreachable through importlib.resources and
+      # absent entirely from an editable install, while the README advertised
+      # them as published. Assert they sit inside the package and load from an
+      # installed wheel, run from outside the source tree so that a source
+      # checkout cannot stand in for a file missing from the distribution.
+      - name: Check the published schemas ship inside the package
+        run: |
+          python -m zipfile --list dist/*.whl \
+            | awk '{print $1}' \
+            | grep -E '^openagentreconcile/schemas/v1alpha1/.+\.schema\.json$'
+
+          python -m venv /tmp/wheel-check
+          /tmp/wheel-check/bin/pip install --quiet dist/*.whl
+          cd /tmp
+          /tmp/wheel-check/bin/python -c '
+          import openagentreconcile as oar
+          schemas = oar.load_schemas()
+          assert sorted(schemas) == sorted(oar.SCHEMA_NAMES), sorted(schemas)
+          for name, schema in schemas.items():
+              assert schema["$id"].endswith(name), name
+          print(f"{len(schemas)} published schemas load from the installed wheel")
+          '
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: distributions
+          path: dist/

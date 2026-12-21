@@ -120,6 +120,11 @@
       "properties": {
         "schema_version": {"const": "oar.dev/evidence/v1alpha1"},
         "evidence_format": {"enum": ["unsigned-preview", "in-toto-dsse"]},
+        "reconciler_version": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Version of the reconciliation semantics that produced this evidence. Optional: evidence generated before the field existed omits it and is read as version 1. A verifier replays reconciliation only when this matches its own implementation."
+        },
         "generated_at": {"type": "string", "format": "date-time"},
         "approval": {"$ref": "#/$defs/approval"},
         "dispatch": {"$ref": "#/$defs/dispatch"},

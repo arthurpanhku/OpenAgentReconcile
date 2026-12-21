@@ -10,6 +10,24 @@ from typing import Any, Mapping
 SCHEMA_VERSION = "oar.dev/v1alpha1"
 EVIDENCE_SCHEMA_VERSION = "oar.dev/evidence/v1alpha1"
 
+#: Version of the *reconciliation semantics*, independent of the package
+#: version and of the evidence schema version. A verifier replays
+#: reconciliation only when the evidence records this same value.
+#:
+#: Bump this when a release changes what the reconciler asserts: check
+#: ``name``, ``status``, ``path``, ``expected`` or ``actual`` values, the
+#: order in which checks are emitted, the verdict mapping, or the derivation
+#: of ``generated_at``.
+#:
+#: Do NOT bump it when only a human-readable check ``message`` is reworded.
+#: Messages carry no assertion and are already covered by the DSSE signature,
+#: so they are excluded from replay comparison.
+RECONCILER_VERSION = "1"
+
+#: Evidence signed before ``reconciler_version`` existed carries no such
+#: field. Those envelopes were produced by the semantics now labelled "1".
+LEGACY_RECONCILER_VERSION = "1"
+
 
 class ValidationError(ValueError):
     """Raised when an input document does not satisfy the core schema."""
@@ -243,6 +261,7 @@ class Check:
 class Evidence:
     schema_version: str
     evidence_format: str
+    reconciler_version: str
     generated_at: str
     approval: Approval
     dispatch: Dispatch
@@ -254,6 +273,7 @@ class Evidence:
         return {
             "schema_version": self.schema_version,
             "evidence_format": self.evidence_format,
+            "reconciler_version": self.reconciler_version,
             "generated_at": self.generated_at,
             "approval": self.approval.to_dict(),
             "dispatch": self.dispatch.to_dict(),

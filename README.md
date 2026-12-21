@@ -10,6 +10,8 @@ Connect approval systems, agent runtimes, and resource owners to verify that the
 action that was approved matches what was dispatched and what actually happened.
 
 <p>
+  <a href="https://github.com/arthurpanhku/OpenAgentReconcile/actions/workflows/ci.yml"><img alt="CI status" src="https://github.com/arthurpanhku/OpenAgentReconcile/actions/workflows/ci.yml/badge.svg"></a>
+  <a href="LICENSE"><img alt="License: Apache 2.0" src="https://img.shields.io/badge/license-Apache--2.0-blue"></a>
   <img alt="Project status: alpha" src="https://img.shields.io/badge/status-alpha-f59e0b">
   <img alt="Python 3.11 or newer" src="https://img.shields.io/badge/python-3.11%2B-3776AB?logo=python&logoColor=white">
   <img alt="Cryptography: Ed25519" src="https://img.shields.io/badge/crypto-Ed25519-2ea44f">
@@ -21,7 +23,8 @@ action that was approved matches what was dispatched and what actually happened.
 [Quick start](#quick-start) ·
 [Capabilities](#capabilities) ·
 [Security](#security-and-trust-model) ·
-[Roadmap](#roadmap)
+[Roadmap](#roadmap) ·
+[License](#license)
 
 </div>
 
@@ -108,6 +111,7 @@ The command exits with code `0` and emits an evidence document:
 ```json
 {
   "evidence_format": "unsigned-preview",
+  "reconciler_version": "1",
   "checks": [
     {
       "name": "approval_binding",
@@ -191,6 +195,39 @@ key ID, and the SHA-256 binding between the statement subject and Evidence. It
 also reruns deterministic reconciliation and rejects a signed but inconsistent
 Verdict or check list. Signed payload bytes use RFC 8785 JCS canonicalization.
 
+Replay comparison covers the verdict, the check order, and each check's `name`,
+`status`, `path`, `expected`, and `actual`. It deliberately excludes the
+human-readable `message`: a message asserts nothing, and the signature already
+covers it byte for byte, so including it would make every previously signed
+envelope unverifiable as soon as a release rewords one sentence.
+
+Evidence therefore records a `reconciler_version` — the version of the
+reconciliation *semantics*, bumped when what the reconciler asserts changes and
+not when a message is reworded. A verifier replays reconciliation only when that
+version matches its own implementation:
+
+```json
+{
+  "signature_status": "verified",
+  "reconciler_version": "1",
+  "verifier_reconciler_version": "1",
+  "replay_status": "verified",
+  "verdict": "verified"
+}
+```
+
+When the versions differ, the signature and digest are still verified but
+`replay_status` becomes `skipped-version-mismatch` and a warning goes to stderr,
+because a build cannot reproduce semantics it does not implement. Auditors who
+must not accept a signature alone can reject that case:
+
+```sh
+oar verify \
+  --evidence evidence.dsse.json \
+  --public-key oar-signing.pub.pem \
+  --require-replay
+```
+
 ## Capabilities
 
 | Capability | Status |
@@ -200,9 +237,10 @@ Verdict or check list. Signed payload bytes use RFC 8785 JCS canonicalization.
 | GitHub `merge_pull_request` profile | Available |
 | Resource-owner source and event-order validation | Available |
 | JSON CLI input and evidence output | Available |
-| Published JSON Schemas | Available |
+| Published JSON Schemas, shipped as package data | Available |
 | in-toto DSSE Evidence with Ed25519 | Available |
 | Offline signature verifier | Available |
+| Versioned replay semantics for signed evidence | Available |
 | OpenAI Agents SDK adapter | Planned |
 | Google ADK adapter | Planned |
 | Microsoft Agent Framework adapter | Planned |
@@ -240,6 +278,25 @@ The current implementation has four intentionally small layers:
 
 Vendor-specific data belongs in adapters. GitHub-specific outcome rules stay in
 the GitHub profile instead of leaking into the generic data model.
+
+The published JSON Schemas ship as package data, so an installed
+OpenAgentReconcile can validate documents against the exact schemas it was
+built with, without assuming a source checkout:
+
+```python
+from jsonschema import Draft202012Validator
+from referencing import Registry, Resource
+
+import openagentreconcile as oar
+
+common = oar.load_schema("common")
+registry = Registry().with_resource(common["$id"], Resource.from_contents(common))
+Draft202012Validator(oar.load_schema("evidence"), registry=registry).validate(document)
+```
+
+`oar.load_schemas()` returns every published schema, and
+`oar.schema_resource(name)` returns the packaged file itself for callers that
+need a path or raw bytes.
 
 See the [requirements](docs/requirements.md) for the complete model and
 acceptance criteria.
@@ -308,13 +365,18 @@ PYTHONPATH=src python3 -m openagentreconcile reconcile \
 
 After dependencies are installed, the test suite runs without network access.
 
+Continuous integration runs the same suite on Python 3.11, 3.12, and 3.13, checks
+the installed `oar` console script and its exit codes, and builds the sdist and
+wheel. See [`.github/workflows/ci.yml`](.github/workflows/ci.yml).
+
 ## Documentation
 
 - [Project requirements](docs/requirements.md)
 - [ADR 0001: Cross-system reconciliation scope](docs/adr/0001-cross-system-reconciliation-scope.md)
 - [ADR 0002: Evidence format compatibility](docs/adr/0002-evidence-format-compatibility.md)
 - [ADR 0003: in-toto DSSE attestations](docs/adr/0003-in-toto-dsse-attestations.md)
-- [Published JSON Schemas](schemas/README.md)
+- [ADR 0004: Replay semantics and reconciler versioning](docs/adr/0004-replay-semantics-versioning.md)
+- [Published JSON Schemas](src/openagentreconcile/schemas/README.md)
 - [Logo and brand assets](assets/brand/README.md)
 
 ## Contributing
@@ -326,3 +388,26 @@ trust assumptions can be discussed before implementation.
 Bug reports and pull requests should include a minimal reproducible input set:
 Approval, Dispatch, Outcome, expected Verdict, and the security assumption being
 tested.
+
+By contributing, you agree that your contributions are licensed under the
+Apache License 2.0.
+
+## License
+
+Licensed under the [Apache License, Version 2.0](LICENSE).
+
+```text
+Copyright The OpenAgentReconcile contributors
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    https://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+```
