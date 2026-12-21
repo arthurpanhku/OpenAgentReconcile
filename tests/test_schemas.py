@@ -7,7 +7,14 @@ from pathlib import Path
 from jsonschema import Draft202012Validator, FormatChecker
 from referencing import Registry, Resource
 
-from openagentreconcile import Approval, Dispatch, Outcome, reconcile
+from openagentreconcile import (
+    Approval,
+    Dispatch,
+    ObservedChange,
+    Outcome,
+    audit,
+    reconcile,
+)
 from openagentreconcile.attestation import generate_key_pair, sign_evidence
 from openagentreconcile.resources import (
     SCHEMA_NAMES,
@@ -65,6 +72,67 @@ class SchemaTests(unittest.TestCase):
         private_key, _ = generate_key_pair()
         envelope = sign_evidence(evidence, private_key)
         self.validate("attestation-envelope.schema.json", envelope)
+
+
+    def test_observed_change_and_audit_report_match_published_schemas(self) -> None:
+        change = {
+            "schema_version": "oar.dev/v1alpha1",
+            "change_id": "github:acme/payments#123",
+            "source": {
+                "type": "github-api",
+                "reference": "https://api.github.com/repos/acme/payments/pulls/123",
+            },
+            "observed_at": "2025-01-02T00:00:00Z",
+            "occurred_at": "2025-01-01T00:11:00Z",
+            "provider": "github",
+            "operation": "merge_pull_request",
+            "status": "succeeded",
+            "resource": {
+                "owner": "acme",
+                "repository": "payments",
+                "pull_number": 123,
+            },
+            "details": {
+                "merged": True,
+                "merged_basis": "reported",
+                "merge_commit_sha": "0123456789abcdef0123456789abcdef01234567",
+            },
+        }
+        self.validate("observed-change.schema.json", change)
+
+        report = audit(
+            [ObservedChange.from_dict(change)],
+            [Approval.from_dict(load_json(EXAMPLES / "approval.json"))],
+            [Dispatch.from_dict(load_json(EXAMPLES / "dispatch.json"))],
+            scope={"owner": "acme", "repository": "payments"},
+        )
+        self.assertEqual("complete", report.verdict)
+        self.validate("audit-report.schema.json", report.to_dict())
+
+    def test_an_audit_report_with_findings_matches_the_schema(self) -> None:
+        orphan = {
+            "schema_version": "oar.dev/v1alpha1",
+            "change_id": "github:acme/payments#999",
+            "source": {
+                "type": "github-api",
+                "reference": "https://api.github.com/repos/acme/payments/pulls/999",
+            },
+            "observed_at": "2025-01-02T00:00:00Z",
+            "occurred_at": "2025-01-01T00:11:00Z",
+            "provider": "github",
+            "operation": "merge_pull_request",
+            "status": "succeeded",
+            "resource": {
+                "owner": "acme",
+                "repository": "payments",
+                "pull_number": 999,
+            },
+            "details": {"merged": True},
+        }
+        report = audit([ObservedChange.from_dict(orphan)], [], [])
+
+        self.assertEqual("unapproved_change_detected", report.verdict)
+        self.validate("audit-report.schema.json", report.to_dict())
 
 
 class PackagedSchemaTests(unittest.TestCase):

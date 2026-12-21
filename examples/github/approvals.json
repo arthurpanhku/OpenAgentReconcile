@@ -1,0 +1,26 @@
+[
+  {
+    "schema_version": "oar.dev/v1alpha1",
+    "approval_id": "apr_github_merge_123",
+    "source": {
+      "type": "demo-approval-system",
+      "reference": "demo://approvals/apr_github_merge_123"
+    },
+    "decision": "approved",
+    "issued_at": "2025-01-01T00:00:00Z",
+    "expires_at": "2025-01-01T01:00:00Z",
+    "action": {
+      "provider": "github",
+      "operation": "merge_pull_request",
+      "resource": {
+        "owner": "acme",
+        "repository": "payments",
+        "pull_number": 123
+      },
+      "parameters": {
+        "merge_method": "squash",
+        "target_branch": "main"
+      }
+    }
+  }
+]

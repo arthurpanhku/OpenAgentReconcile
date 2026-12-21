@@ -1,0 +1,25 @@
+[
+  {
+    "schema_version": "oar.dev/v1alpha1",
+    "dispatch_id": "dsp_github_merge_123",
+    "runtime": {
+      "type": "demo-agent-runtime",
+      "reference": "demo://runs/run-001/tool-calls/call-001"
+    },
+    "approval_id": "apr_github_merge_123",
+    "observed_at": "2025-01-01T00:10:00Z",
+    "action": {
+      "provider": "github",
+      "operation": "merge_pull_request",
+      "resource": {
+        "owner": "acme",
+        "repository": "payments",
+        "pull_number": 123
+      },
+      "parameters": {
+        "merge_method": "squash",
+        "target_branch": "main"
+      }
+    }
+  }
+]

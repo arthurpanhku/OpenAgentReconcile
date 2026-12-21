@@ -150,6 +150,127 @@
           ]
         }
       }
+    },
+    "observed_change": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A change to a protected resource, as the resource owner reports it. It deliberately carries no dispatch_id: which dispatch caused the change, or whether any did, is the question rather than an input.",
+      "required": [
+        "schema_version",
+        "change_id",
+        "source",
+        "observed_at",
+        "occurred_at",
+        "provider",
+        "operation",
+        "status",
+        "resource",
+        "details"
+      ],
+      "properties": {
+        "schema_version": {"const": "oar.dev/v1alpha1"},
+        "change_id": {"type": "string", "minLength": 1},
+        "source": {"$ref": "#/$defs/source"},
+        "observed_at": {
+          "type": "string",
+          "format": "date-time",
+          "description": "When the adapter read the resource owner's record."
+        },
+        "occurred_at": {
+          "type": "string",
+          "format": "date-time",
+          "description": "When the resource owner says the change happened."
+        },
+        "provider": {"type": "string", "minLength": 1},
+        "operation": {"type": "string", "minLength": 1},
+        "status": {"type": "string", "minLength": 1},
+        "resource": {"type": "object", "minProperties": 1},
+        "details": {"type": "object"}
+      }
+    },
+    "change_finding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "change_id",
+        "disposition",
+        "occurred_at",
+        "resource",
+        "dispatch_id",
+        "approval_id",
+        "message",
+        "evidence"
+      ],
+      "properties": {
+        "change_id": {"type": "string", "minLength": 1},
+        "disposition": {
+          "enum": ["reconciled", "unreconciled", "unapproved"]
+        },
+        "occurred_at": {"type": "string", "format": "date-time"},
+        "resource": {"type": "object", "minProperties": 1},
+        "dispatch_id": {"type": ["string", "null"]},
+        "approval_id": {"type": ["string", "null"]},
+        "message": {"type": "string", "minLength": 1},
+        "evidence": {
+          "oneOf": [
+            {"$ref": "#/$defs/evidence"},
+            {"type": "null"}
+          ]
+        }
+      }
+    },
+    "audit_report": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Completeness reconciliation over a window: every change the resource owner recorded, and whether anything accounts for it.",
+      "required": [
+        "schema_version",
+        "reconciler_version",
+        "scope",
+        "summary",
+        "findings",
+        "approvals_without_change",
+        "verdict"
+      ],
+      "properties": {
+        "schema_version": {"const": "oar.dev/evidence/v1alpha1"},
+        "reconciler_version": {"type": "string", "minLength": 1},
+        "scope": {"type": "object"},
+        "summary": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "changes_observed",
+            "reconciled",
+            "unapproved",
+            "unreconciled",
+            "approvals_without_change"
+          ],
+          "properties": {
+            "changes_observed": {"type": "integer", "minimum": 0},
+            "reconciled": {"type": "integer", "minimum": 0},
+            "unapproved": {"type": "integer", "minimum": 0},
+            "unreconciled": {"type": "integer", "minimum": 0},
+            "approvals_without_change": {"type": "integer", "minimum": 0}
+          }
+        },
+        "findings": {
+          "type": "array",
+          "items": {"$ref": "#/$defs/change_finding"}
+        },
+        "approvals_without_change": {
+          "type": "array",
+          "items": {"type": "string", "minLength": 1}
+        },
+        "verdict": {
+          "enum": [
+            "complete",
+            "unapproved_change_detected",
+            "unreconciled_change_detected",
+            "no_changes_observed"
+          ]
+        }
+      }
     }
   }
 }

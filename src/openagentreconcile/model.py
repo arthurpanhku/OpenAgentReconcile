@@ -236,6 +236,88 @@ class Outcome:
 
 
 @dataclass(frozen=True)
+class ObservedChange:
+    """A change to a protected resource, as the resource owner reports it.
+
+    This is the resource-owner side of reconciliation, enumerated from the
+    owner's own record rather than from any runtime's dispatch log.
+
+    It deliberately carries no ``dispatch_id``. An :class:`Outcome` presupposes
+    that the dispatch responsible is already known, which is true only when
+    reconciliation starts from an approval. Starting from the resource instead
+    is what makes an unapproved change visible at all: which dispatch caused a
+    change, or whether any did, is the question, not the input.
+    """
+
+    schema_version: str
+    change_id: str
+    source: Source
+    observed_at: str
+    occurred_at: str
+    provider: str
+    operation: str
+    status: str
+    resource: dict[str, Any]
+    details: dict[str, Any]
+
+    @classmethod
+    def from_dict(cls, value: Any) -> ObservedChange:
+        document = _mapping(value, "change")
+        observed_at = _string(document.get("observed_at"), "change.observed_at")
+        occurred_at = _string(document.get("occurred_at"), "change.occurred_at")
+        parse_timestamp(observed_at, "change.observed_at")
+        parse_timestamp(occurred_at, "change.occurred_at")
+        resource = dict(_mapping(document.get("resource"), "change.resource"))
+        details = dict(_mapping(document.get("details", {}), "change.details"))
+        if not resource:
+            raise ValidationError("change.resource must not be empty")
+        return cls(
+            schema_version=_version(document, "change"),
+            change_id=_string(document.get("change_id"), "change.change_id"),
+            source=Source.from_dict(document.get("source"), "change.source"),
+            observed_at=observed_at,
+            occurred_at=occurred_at,
+            provider=_string(document.get("provider"), "change.provider"),
+            operation=_string(document.get("operation"), "change.operation"),
+            status=_string(document.get("status"), "change.status"),
+            resource=resource,
+            details=details,
+        )
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "schema_version": self.schema_version,
+            "change_id": self.change_id,
+            "source": self.source.to_dict(),
+            "observed_at": self.observed_at,
+            "occurred_at": self.occurred_at,
+            "provider": self.provider,
+            "operation": self.operation,
+            "status": self.status,
+            "resource": self.resource,
+            "details": self.details,
+        }
+
+    def as_outcome(self, dispatch_id: str) -> Outcome:
+        """Bind this change to a dispatch so the core reconciler can judge it.
+
+        Only call this once a dispatch has been identified as responsible. The
+        binding is an assertion, and reconciliation re-checks it.
+        """
+
+        return Outcome(
+            schema_version=SCHEMA_VERSION,
+            outcome_id=self.change_id,
+            source=self.source,
+            dispatch_id=dispatch_id,
+            observed_at=self.observed_at,
+            status=self.status,
+            resource=self.resource,
+            details=self.details,
+        )
+
+
+@dataclass(frozen=True)
 class Check:
     name: str
     status: str
