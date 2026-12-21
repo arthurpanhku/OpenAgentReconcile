@@ -54,7 +54,12 @@ package-dir = { "" = "src" }
 [tool.setuptools.packages.find]
 where = ["src"]
 
-[tool.setuptools.data-files]
-"share/openagentreconcile/schemas" = ["schemas/README.md"]
-"share/openagentreconcile/schemas/v1alpha1" = ["schemas/v1alpha1/*.json"]
+# The published JSON Schemas ship inside the package so that they are a single
+# source of truth, resolvable at runtime through importlib.resources, and
+# present in both wheels and editable installs. They were previously declared
+# through a [tool.setuptools.data-files] table, which installs them under
+# sys.prefix/share instead: not reachable from the installed package, and not
+# installed at all by an editable install.
+[tool.setuptools.package-data]
+openagentreconcile = ["schemas/README.md", "schemas/v1alpha1/*.json"]
 

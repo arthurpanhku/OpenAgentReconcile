@@ -237,7 +237,7 @@ oar verify \
 | GitHub `merge_pull_request` profile | Available |
 | Resource-owner source and event-order validation | Available |
 | JSON CLI input and evidence output | Available |
-| Published JSON Schemas | Available |
+| Published JSON Schemas, shipped as package data | Available |
 | in-toto DSSE Evidence with Ed25519 | Available |
 | Offline signature verifier | Available |
 | Versioned replay semantics for signed evidence | Available |
@@ -278,6 +278,25 @@ The current implementation has four intentionally small layers:
 
 Vendor-specific data belongs in adapters. GitHub-specific outcome rules stay in
 the GitHub profile instead of leaking into the generic data model.
+
+The published JSON Schemas ship as package data, so an installed
+OpenAgentReconcile can validate documents against the exact schemas it was
+built with, without assuming a source checkout:
+
+```python
+from jsonschema import Draft202012Validator
+from referencing import Registry, Resource
+
+import openagentreconcile as oar
+
+common = oar.load_schema("common")
+registry = Registry().with_resource(common["$id"], Resource.from_contents(common))
+Draft202012Validator(oar.load_schema("evidence"), registry=registry).validate(document)
+```
+
+`oar.load_schemas()` returns every published schema, and
+`oar.schema_resource(name)` returns the packaged file itself for callers that
+need a path or raw bytes.
 
 See the [requirements](docs/requirements.md) for the complete model and
 acceptance criteria.
@@ -357,7 +376,7 @@ wheel. See [`.github/workflows/ci.yml`](.github/workflows/ci.yml).
 - [ADR 0002: Evidence format compatibility](docs/adr/0002-evidence-format-compatibility.md)
 - [ADR 0003: in-toto DSSE attestations](docs/adr/0003-in-toto-dsse-attestations.md)
 - [ADR 0004: Replay semantics and reconciler versioning](docs/adr/0004-replay-semantics-versioning.md)
-- [Published JSON Schemas](schemas/README.md)
+- [Published JSON Schemas](src/openagentreconcile/schemas/README.md)
 - [Logo and brand assets](assets/brand/README.md)
 
 ## Contributing

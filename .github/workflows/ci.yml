@@ -77,6 +77,31 @@ jobs:
       - name: Check distribution metadata
         run: python -m twine check dist/*
 
+      # The published schemas were once declared through a setuptools
+      # data-files table, which installs them under sys.prefix/share rather
+      # than inside the package: unreachable through importlib.resources and
+      # absent entirely from an editable install, while the README advertised
+      # them as published. Assert they sit inside the package and load from an
+      # installed wheel, run from outside the source tree so that a source
+      # checkout cannot stand in for a file missing from the distribution.
+      - name: Check the published schemas ship inside the package
+        run: |
+          python -m zipfile --list dist/*.whl \
+            | awk '{print $1}' \
+            | grep -E '^openagentreconcile/schemas/v1alpha1/.+\.schema\.json$'
+
+          python -m venv /tmp/wheel-check
+          /tmp/wheel-check/bin/pip install --quiet dist/*.whl
+          cd /tmp
+          /tmp/wheel-check/bin/python -c '
+          import openagentreconcile as oar
+          schemas = oar.load_schemas()
+          assert sorted(schemas) == sorted(oar.SCHEMA_NAMES), sorted(schemas)
+          for name, schema in schemas.items():
+              assert schema["$id"].endswith(name), name
+          print(f"{len(schemas)} published schemas load from the installed wheel")
+          '
+
       - uses: actions/upload-artifact@v4
         with:
           name: distributions

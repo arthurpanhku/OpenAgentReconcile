@@ -21,11 +21,17 @@ from .model import (
     ValidationError,
 )
 from .reconcile import reconcile
+from .resources import (
+    SCHEMA_NAMES,
+    SCHEMA_SET,
+    SchemaNotFound,
+    load_schema,
+    load_schemas,
+    schema_directory,
+    schema_resource,
+)
 
 __all__ = [
-    "RECONCILER_VERSION",
-    "REPLAY_SKIPPED_VERSION_MISMATCH",
-    "REPLAY_VERIFIED",
     "Action",
     "Approval",
     "AttestationError",
@@ -33,11 +39,21 @@ __all__ = [
     "Dispatch",
     "Evidence",
     "Outcome",
+    "RECONCILER_VERSION",
+    "REPLAY_SKIPPED_VERSION_MISMATCH",
+    "REPLAY_VERIFIED",
+    "SCHEMA_NAMES",
+    "SCHEMA_SET",
+    "SchemaNotFound",
     "Source",
     "ValidationError",
     "VerificationResult",
     "generate_key_pair",
+    "load_schema",
+    "load_schemas",
     "reconcile",
+    "schema_directory",
+    "schema_resource",
     "sign_evidence",
     "verify_envelope",
 ]
