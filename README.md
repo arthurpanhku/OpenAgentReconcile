@@ -10,6 +10,8 @@ Connect approval systems, agent runtimes, and resource owners to verify that the
 action that was approved matches what was dispatched and what actually happened.
 
 <p>
+  <a href="https://github.com/arthurpanhku/OpenAgentReconcile/actions/workflows/ci.yml"><img alt="CI status" src="https://github.com/arthurpanhku/OpenAgentReconcile/actions/workflows/ci.yml/badge.svg"></a>
+  <a href="LICENSE"><img alt="License: Apache 2.0" src="https://img.shields.io/badge/license-Apache--2.0-blue"></a>
   <img alt="Project status: alpha" src="https://img.shields.io/badge/status-alpha-f59e0b">
   <img alt="Python 3.11 or newer" src="https://img.shields.io/badge/python-3.11%2B-3776AB?logo=python&logoColor=white">
   <img alt="Cryptography: Ed25519" src="https://img.shields.io/badge/crypto-Ed25519-2ea44f">
@@ -21,7 +23,8 @@ action that was approved matches what was dispatched and what actually happened.
 [Quick start](#quick-start) ·
 [Capabilities](#capabilities) ·
 [Security](#security-and-trust-model) ·
-[Roadmap](#roadmap)
+[Roadmap](#roadmap) ·
+[License](#license)
 
 </div>
 
@@ -308,6 +311,10 @@ PYTHONPATH=src python3 -m openagentreconcile reconcile \
 
 After dependencies are installed, the test suite runs without network access.
 
+Continuous integration runs the same suite on Python 3.11, 3.12, and 3.13, checks
+the installed `oar` console script and its exit codes, and builds the sdist and
+wheel. See [`.github/workflows/ci.yml`](.github/workflows/ci.yml).
+
 ## Documentation
 
 - [Project requirements](docs/requirements.md)
@@ -326,3 +333,26 @@ trust assumptions can be discussed before implementation.
 Bug reports and pull requests should include a minimal reproducible input set:
 Approval, Dispatch, Outcome, expected Verdict, and the security assumption being
 tested.
+
+By contributing, you agree that your contributions are licensed under the
+Apache License 2.0.
+
+## License
+
+Licensed under the [Apache License, Version 2.0](LICENSE).
+
+```text
+Copyright The OpenAgentReconcile contributors
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    https://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+```
